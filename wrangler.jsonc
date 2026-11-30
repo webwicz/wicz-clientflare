@@ -42,7 +42,7 @@
       "r2_buckets": [{ "binding": "FILES", "bucket_name": "clientflare-files-dev" }],
       "services": [{ "binding": "PEEKABOARD", "service": "critterboard-dev" }],
       "vars": {
-        "EMAIL_FROM": "Clientflare dev <noreply@example.com>"
+        "EMAIL_FROM": "Peekaboard CRM <peekaboard@wicz.cloud>"
       }
     }
   }

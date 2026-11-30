@@ -6,7 +6,7 @@ name: Deploy dev
 #   DEV_ADMIN_EMAIL (required), DEV_INTEGRATION_TOKEN (same value as in critter-board),
 #   DEV_RESEND_API_KEY (optional; without it emails, including the admin's sign-in link, go to the Worker logs).
 # Repo variables: DEV_CRM_HOSTNAME (required, e.g. crm-dev.example.com; put Cloudflare Access in front of it
-#   before the first run), DEV_EMAIL_FROM (optional; a Resend-verified sender).
+#   before the first run), DEV_EMAIL_FROM (optional; overrides the EMAIL_FROM in wrangler.jsonc env.dev).
 # BETTER_AUTH_SECRET is generated on the first deploy and kept.
 on:
   workflow_dispatch:
