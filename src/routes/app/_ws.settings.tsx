@@ -27,6 +27,8 @@ import { StageSettings } from '#/components/StageSettings'
 import { TabLink, Tabs } from '#/components/Tabs'
 import { parseTaxPercent } from '#/components/InvoiceStatusBadge'
 import { createApiToken, listApiTokens, revokeApiToken } from '#/features/api-tokens/server'
+import { getPeekaboardOverview } from '#/features/peekaboard/server'
+import { PeekaboardSettings } from '#/components/PeekaboardSettings'
 import { getInstanceSettings, updateInstanceSettings } from '#/features/instance/server'
 import { IconCheck } from '#/components/icons'
 import { IconCopy } from '#/components/icons-invoice'
@@ -36,7 +38,7 @@ import { INVOICE_TEMPLATES } from '#/components/invoice-templates'
 import { SAMPLE_INVOICE } from '#/components/invoice-templates/sample'
 import { HEX_COLOR, resolveAccent, type InvoiceTemplateId } from '#/lib/invoice-templates'
 
-const TABS = ['workspace', 'members', 'pipeline', 'invoicing', 'tags', 'fields', 'personal', 'api', 'instance'] as const
+const TABS = ['workspace', 'members', 'pipeline', 'invoicing', 'tags', 'fields', 'personal', 'api', 'peekaboard', 'instance'] as const
 type Tab = (typeof TABS)[number]
 
 const searchSchema = z.object({ tab: z.enum(TABS).optional().catch(undefined) })
@@ -45,7 +47,7 @@ export const Route = createFileRoute('/app/_ws/settings')({
   validateSearch: (search: Record<string, unknown>) => searchSchema.parse(search),
   loaderDeps: ({ search }) => ({ tab: search.tab ?? 'workspace' }),
   loader: async ({ deps }) => {
-    const [members, tags, fields, invoicing, apiTokens, instance] = await Promise.all([
+    const [members, tags, fields, invoicing, apiTokens, instance, peekaboard] = await Promise.all([
       deps.tab === 'members' ? listMembers() : null,
       deps.tab === 'tags' ? listTags() : null,
       deps.tab === 'fields'
@@ -54,8 +56,9 @@ export const Route = createFileRoute('/app/_ws/settings')({
       deps.tab === 'invoicing' ? getInvoiceSettings() : null,
       deps.tab === 'api' ? listApiTokens() : null,
       deps.tab === 'instance' ? getInstanceSettings().catch(() => null) : null,
+      deps.tab === 'peekaboard' ? getPeekaboardOverview() : null,
     ])
-    return { members, tags, fields, invoicing, apiTokens, instance }
+    return { members, tags, fields, invoicing, apiTokens, instance, peekaboard }
   },
   head: () => ({ meta: [{ title: 'Settings · Clientflare' }] }),
   component: SettingsPage,
@@ -70,12 +73,13 @@ const TAB_LABELS: Record<Tab, string> = {
   fields: 'Custom fields',
   personal: 'Personal',
   api: 'API & MCP',
+  peekaboard: 'Peekaboard',
   instance: 'Instance',
 }
 
 function SettingsPage() {
   const { tab = 'workspace' } = Route.useSearch()
-  const { members, tags, fields, invoicing, apiTokens, instance } = Route.useLoaderData()
+  const { members, tags, fields, invoicing, apiTokens, instance, peekaboard } = Route.useLoaderData()
   const app = useApp()
   const tabs = TABS.filter((t) => t !== 'instance' || app.isInstanceAdmin)
 
@@ -98,6 +102,7 @@ function SettingsPage() {
       {tab === 'fields' && fields && <FieldSettings fields={fields} />}
       {tab === 'personal' && <PersonalTab />}
       {tab === 'api' && apiTokens && <ApiTab tokens={apiTokens} />}
+      {tab === 'peekaboard' && peekaboard && <PeekaboardSettings overview={peekaboard} />}
       {tab === 'instance' && instance && <InstanceTab settings={instance} />}
     </div>
   )
@@ -698,6 +703,8 @@ function ApiTab({ tokens }: { tokens: ApiTokenRow[] }) {
   const router = useRouter()
   const [origin, setOrigin] = useState('')
   const [name, setName] = useState('')
+  const [scope, setScope] = useState<'read' | 'write'>('read')
+  const [expiresInDays, setExpiresInDays] = useState<30 | 90 | 365>(90)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [created, setCreated] = useState<{ id: string; name: string; token: string } | null>(null)
@@ -717,7 +724,7 @@ function ApiTab({ tokens }: { tokens: ApiTokenRow[] }) {
     }
     setPending(true)
     try {
-      const res = await createApiToken({ data: { name: trimmed } })
+      const res = await createApiToken({ data: { name: trimmed, scope, expiresInDays } })
       setCreated({ id: res.id, name: trimmed, token: res.token })
       setName('')
       await router.invalidate()
@@ -767,7 +774,7 @@ function ApiTab({ tokens }: { tokens: ApiTokenRow[] }) {
         <div className="flex flex-col gap-2 p-4 text-sm text-fg-muted">
           <p>
             Each token is tied to you and to <span className="font-medium text-fg">{app.workspace.name}</span>. It can do what you can do here, nothing more.
-            Revoking a token cuts access immediately.
+            Revoking a token cuts access immediately, and so does leaving the workspace. Tokens expire; read-only tokens can only look things up.
           </p>
           <p>
             <span className="font-medium text-fg">What it can do:</span> search, contacts, companies, deals, tasks, timeline notes, draft invoices and a finance
@@ -789,6 +796,19 @@ function ApiTab({ tokens }: { tokens: ApiTokenRow[] }) {
               maxLength={60}
               aria-invalid={!!error}
             />
+          </Field>
+          <Field label="Access" htmlFor="api-token-scope">
+            <Select id="api-token-scope" value={scope} onChange={(e) => setScope(e.target.value as 'read' | 'write')}>
+              <option value="read">Read only</option>
+              <option value="write">Read and write</option>
+            </Select>
+          </Field>
+          <Field label="Expires" htmlFor="api-token-expiry">
+            <Select id="api-token-expiry" value={expiresInDays} onChange={(e) => setExpiresInDays(Number(e.target.value) as 30 | 90 | 365)}>
+              <option value={30}>30 days</option>
+              <option value={90}>90 days</option>
+              <option value={365}>1 year</option>
+            </Select>
           </Field>
           <Button type="submit" variant="primary" pending={pending} className={error ? 'sm:mb-[26px]' : ''}>
             Create token
@@ -835,7 +855,9 @@ function ApiTab({ tokens }: { tokens: ApiTokenRow[] }) {
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium">{t.name}</p>
                   <p className="text-[13px] text-fg-muted">
-                    <span className="font-mono">{t.tokenPrefix}…</span> · created {formatDayAt(t.createdAt, app.workspace.timezone)} ·{' '}
+                    <span className="font-mono">{t.tokenPrefix}…</span> · {t.scope === 'read' ? 'read only' : 'read and write'} · created{' '}
+                    {formatDayAt(t.createdAt, app.workspace.timezone)} ·{' '}
+                    {t.expiresAt ? `${t.expiresAt.getTime() < Date.now() ? 'expired' : 'expires'} ${formatDayAt(t.expiresAt, app.workspace.timezone)}` : 'never expires'} ·{' '}
                     {t.lastUsedAt ? `last used ${formatDayAt(t.lastUsedAt, app.workspace.timezone)}` : 'never used'}
                   </p>
                 </div>

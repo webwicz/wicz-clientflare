@@ -1,29 +1,27 @@
-# Deploys this copy of Clientflare to pcrm.wicz.cloud (Cloudflare Workers).
-# Runs on push to main, after a successful "Update from upstream" run (its
-# GITHUB_TOKEN push does not trigger `push` workflows), or by hand.
+# Deploys this fork to pcrm.wicz.cloud (Cloudflare Workers) on push to main, or by hand.
+# Upstream changes are merged by hand after review; nothing deploys them automatically.
+#
+# Repo secrets: CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, BETTER_AUTH_SECRET,
+#   ADMIN_EMAIL, INTEGRATION_TOKEN, RESEND_API_KEY. While pcrm is the test bed for Peekaboard dev,
+#   the DEV_ versions (DEV_ADMIN_EMAIL, DEV_INTEGRATION_TOKEN, DEV_RESEND_API_KEY) are used when the
+#   plain ones are unset.
 name: deploy
 on:
   push:
     branches: [main]
   workflow_dispatch:
-  workflow_run:
-    workflows: ["Update from upstream"]
-    types: [completed]
-    branches: [main]
 concurrency:
   group: deploy-pcrm
   cancel-in-progress: false
 jobs:
   deploy:
-    if: github.repository == 'webwicz/wicz-clientflare' && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
+    if: github.repository == 'webwicz/wicz-clientflare'
     runs-on: ubuntu-latest
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: main   # workflow_run would otherwise check out the pre-update commit
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
@@ -35,9 +33,20 @@ jobs:
       - run: pnpm build
       - run: pnpm typecheck
       - run: pnpm test
-      - run: pnpm run deploy   # vite build && wrangler deploy && d1 migrations apply DB --remote
-      - name: Push BETTER_AUTH_SECRET to the worker
+      - name: Collect Worker secrets
         env:
           BETTER_AUTH_SECRET: ${{ secrets.BETTER_AUTH_SECRET }}
-        # After the deploy (the worker doesn't exist before it). printf, not echo: no trailing newline.
-        run: printf '%s' "$BETTER_AUTH_SECRET" | pnpm exec wrangler secret put BETTER_AUTH_SECRET
+          ADMIN_EMAIL: ${{ secrets.ADMIN_EMAIL || secrets.DEV_ADMIN_EMAIL }}
+          INTEGRATION_TOKEN: ${{ secrets.INTEGRATION_TOKEN || secrets.DEV_INTEGRATION_TOKEN }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY || secrets.DEV_RESEND_API_KEY }}
+        run: |
+          [ -n "$BETTER_AUTH_SECRET" ] || { echo "Set the BETTER_AUTH_SECRET repo secret."; exit 1; }
+          # Signup fails closed without it (no first-signup admin), so stop here instead.
+          [ -n "$ADMIN_EMAIL" ] || { echo "Set the ADMIN_EMAIL (or DEV_ADMIN_EMAIL) repo secret."; exit 1; }
+          jq -n 'env | with_entries(select((.key | IN("BETTER_AUTH_SECRET","ADMIN_EMAIL","INTEGRATION_TOKEN","RESEND_API_KEY")) and .value != ""))' > "$RUNNER_TEMP/secrets.json"
+          echo "Secrets to upload: $(jq -r 'keys | join(", ")' "$RUNNER_TEMP/secrets.json")"
+      # Migrations are additive and run before the new code ships.
+      - run: pnpm db:migrate:remote
+      - run: pnpm exec wrangler deploy --secrets-file "$RUNNER_TEMP/secrets.json"
+      - if: always()
+        run: rm -f "$RUNNER_TEMP/secrets.json"

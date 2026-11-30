@@ -9,6 +9,7 @@ import { linkMail, sendMail } from '#/lib/email'
 import { parseCookie, randomToken, sha256Hex } from '#/lib/tokens'
 import { requireWorkspace } from '#/lib/session'
 import { activityInsert } from '#/features/activities/server'
+import { portalLinkAllowed } from '#/lib/portal-throttle'
 
 export const PORTAL_COOKIE = 'cf_portal'
 const LINK_TTL_MS = 15 * 60_000
@@ -42,7 +43,7 @@ export const invitePortal = createServerFn({ method: 'POST' })
     } else if (!access.enabled || access.email !== email) {
       await db.update(schema.portalAccess).set({ enabled: true, email }).where(eq(schema.portalAccess.id, access.id))
     }
-    await sendPortalLink(access.id, email, ctx.workspaceId)
+    if (!(await sendPortalLink(access.id, email, ctx.workspaceId))) throw new Error('A portal link was sent to this contact moments ago. Try again in a minute.')
     await activityInsert({ workspaceId: ctx.workspaceId, userId: ctx.user.id, targetType: 'contact', targetId: contact.id, kind: 'system', body: `Portal invite sent to ${email}` })
     return { ok: true }
   })
@@ -70,8 +71,10 @@ export const setActivityShared = createServerFn({ method: 'POST' })
     return { ok: true }
   })
 
-const sendPortalLink = createServerOnlyFn(async (accessId: string, email: string, workspaceId: string) => {
+/** Emails a one-time link. False (and nothing sent) when the contact hit the throttle. */
+const sendPortalLink = createServerOnlyFn(async (accessId: string, email: string, workspaceId: string): Promise<boolean> => {
   const db = getDb()
+  if (!(await portalLinkAllowed(db, accessId))) return false
   const token = randomToken()
   const org = await db.query.organization.findFirst({ where: eq(schema.organization.id, workspaceId), columns: { name: true } })
   await db.insert(schema.portalLinks).values({ tokenHash: await sha256Hex(token), accessId, expiresAt: new Date(Date.now() + LINK_TTL_MS), createdAt: new Date() })
@@ -86,11 +89,12 @@ const sendPortalLink = createServerOnlyFn(async (accessId: string, email: string
       url,
     }),
   )
+  return true
 })
 
 // ── Portal side ────────────────────────────────────────────────────────────
 
-/** Request a fresh link by email. Always returns ok so emails can't be enumerated. */
+/** Request a fresh link by email. Always returns ok so emails can't be enumerated; throttled per contact. */
 export const requestPortalLink = createServerFn({ method: 'POST' })
   .validator(z.object({ email: z.string().trim().email() }))
   .handler(async ({ data }) => {

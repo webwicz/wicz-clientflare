@@ -7,15 +7,19 @@
   "triggers": { "crons": ["0 * * * *"] },
   "observability": { "enabled": true },
   "upload_source_maps": true,
-  // Served only on the custom domain (behind Cloudflare Access); no workers.dev or preview URLs.
+  // Served only on the custom domain, behind Cloudflare Access. workers.dev and preview URLs
+  // would bypass Access, so they are off.
   "workers_dev": false,
   "preview_urls": false,
   "routes": [{ "pattern": "pcrm.wicz.cloud", "custom_domain": true }],
   "vars": {
     // Only used once RESEND_API_KEY is set. Must be a sender on a domain Resend verifies.
-    "EMAIL_FROM": "Clientflare <noreply@example.com>",
+    "EMAIL_FROM": "Peekaboard CRM <peekaboard@wicz.cloud>",
     "APP_URL": "https://pcrm.wicz.cloud"
   },
+  // Testing phase: this CRM (pcrm.wicz.cloud) drives Peekaboard's DEV Worker, never production
+  // Peekaboard. Point it at "critterboard" only when Peekaboard's Better Auth goes live.
+  "services": [{ "binding": "PEEKABOARD", "service": "critterboard-dev" }],
   "d1_databases": [
     {
       "binding": "DB",
@@ -23,5 +27,27 @@
       "migrations_dir": "./drizzle"
     }
   ],
-  "r2_buckets": [{ "binding": "FILES", "bucket_name": "clientflare-files" }]
+  "r2_buckets": [{ "binding": "FILES", "bucket_name": "clientflare-files" }],
+  "env": {
+    // Dev deploys (.github/workflows/deploy-dev.yml): Worker "clientflare-dev" with its own D1 and R2,
+    // talking to Peekaboard's dev Worker over a service binding. Never touches production.
+    "dev": {
+      // The workflow inserts the route from the DEV_CRM_HOSTNAME repo variable.
+      "routes": [],
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "clientflare-dev",
+          // Filled in by the dev deploy workflow (it creates the database if it is missing).
+          "database_id": "00000000-0000-0000-0000-0000000000de",
+          "migrations_dir": "./drizzle"
+        }
+      ],
+      "r2_buckets": [{ "binding": "FILES", "bucket_name": "clientflare-files-dev" }],
+      "services": [{ "binding": "PEEKABOARD", "service": "critterboard-dev" }],
+      "vars": {
+        "EMAIL_FROM": "Peekaboard CRM <peekaboard@wicz.cloud>"
+      }
+    }
+  }
 }

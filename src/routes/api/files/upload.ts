@@ -3,6 +3,7 @@ import { env } from 'cloudflare:workers'
 import { and, eq } from 'drizzle-orm'
 import { getAuth } from '#/lib/auth'
 import { getDb, schema } from '#/db'
+import { memberRoles } from '#/lib/access'
 import { FILE_RECORD_TYPES, type FileRecordType } from '#/db/schema/tasks'
 import { newId } from '#/lib/ids'
 import { MAX_FILE_BYTES } from '#/features/files/server'
@@ -15,6 +16,9 @@ export const Route = createFileRoute('/api/files/upload')({
         const session = await getAuth().api.getSession({ headers: request.headers })
         const workspaceId = session?.session.activeOrganizationId
         if (!session || !workspaceId) return new Response('Unauthorized', { status: 401 })
+        if (!(await memberRoles(getDb(), workspaceId, session.user.id))) return new Response('Unauthorized', { status: 401 })
+        // Refuse oversized bodies before formData() buffers them into memory.
+        if (Number(request.headers.get('content-length') ?? 0) > MAX_FILE_BYTES + 64 * 1024) return new Response('File too large', { status: 413 })
         const form = await request.formData()
         const file = form.get('file')
         const recordType = String(form.get('recordType') ?? '') as FileRecordType

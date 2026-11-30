@@ -24,8 +24,19 @@ const found = <T>(value: T | null | undefined, what: string): T => {
  * UI uses, so validation, workspace scoping and timeline logging all apply.
  * The caller is whoever owns the bearer token (see src/lib/session.ts).
  */
-export function createMcpServer() {
+/**
+ * Tools a read-only token may use. An allowlist, so a newly added tool is write-only
+ * until someone decides otherwise.
+ */
+export const READ_TOOLS = new Set(['whoami', 'search', 'list_contacts', 'get_contact', 'list_companies', 'get_company', 'list_stages', 'list_deals', 'get_deal', 'list_tasks', 'list_invoices', 'get_invoice', 'finance_summary'])
+
+export function createMcpServer({ readOnly = false }: { readOnly?: boolean } = {}) {
   const server = new McpServer({ name: 'clientflare', version: '1.0.0' })
+  if (readOnly) {
+    const register = server.registerTool.bind(server) as (name: string, ...rest: unknown[]) => unknown
+    ;(server as unknown as { registerTool: typeof register }).registerTool = (name, ...rest) =>
+      READ_TOOLS.has(name) ? register(name, ...rest) : undefined
+  }
 
   server.registerTool(
     'whoami',

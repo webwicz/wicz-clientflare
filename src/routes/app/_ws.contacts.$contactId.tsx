@@ -14,6 +14,7 @@ import { TagChip } from '#/components/TagChip'
 import { TagPicker } from '#/components/TagPicker'
 import { Timeline } from '#/components/Timeline'
 import { PortalAccessCard } from '#/components/PortalAccessCard'
+import { PeekaboardAccessCard } from '#/components/PeekaboardAccessCard'
 import { ContactForm, fullName } from '#/components/ContactForm'
 import { formatFieldValue } from '#/components/CustomFieldInputs'
 import { Breakable, DetailList, RecordHeader } from '#/components/RecordDetail'
@@ -165,6 +166,7 @@ function ContactPage() {
           <TasksPanel contactId={contact.id} />
           {deals.total > 0 && <DealsPanel deals={deals.rows} total={deals.total} />}
           <FilesPanel recordType="contact" recordId={contact.id} />
+          <PeekaboardAccessCard contactId={contact.id} email={contact.email} />
           <PortalAccessCard contactId={contact.id} email={contact.email} />
         </div>
 

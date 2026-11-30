@@ -3,6 +3,7 @@ import { env } from 'cloudflare:workers'
 import { and, eq } from 'drizzle-orm'
 import { getAuth } from '#/lib/auth'
 import { getDb, schema } from '#/db'
+import { memberRoles } from '#/lib/access'
 import { portalSessionFromHeaders } from '#/features/portal/server'
 
 /** Streams a file from R2. `?download=1` forces attachment. */
@@ -14,6 +15,8 @@ export const Route = createFileRoute('/api/files/$fileId')({
         const workspaceId = session?.session.activeOrganizationId
         let f: typeof schema.files.$inferSelect | undefined
         if (session && workspaceId) {
+          // A session can outlive membership; check it before serving anything.
+          if (!(await memberRoles(getDb(), workspaceId, session.user.id))) return new Response('Not found', { status: 404 })
           f = await getDb().query.files.findFirst({ where: and(eq(schema.files.id, params.fileId), eq(schema.files.workspaceId, workspaceId)) })
         } else {
           // Portal visitors may fetch files shared to them.

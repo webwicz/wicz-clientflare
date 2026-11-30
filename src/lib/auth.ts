@@ -9,7 +9,8 @@ import { newId } from '#/lib/ids'
 import { linkMail, sendMail } from '#/lib/email'
 import { hashPassword, verifyPassword } from '#/lib/password'
 import { appOrigin } from '#/lib/origin'
-import { canCreateWorkspace, canSignUp, readInstanceSettings } from '#/lib/instance'
+import { confirmLinkUrl } from '#/lib/confirm-page'
+import { canCreateWorkspace, readInstanceSettings, signupCheck } from '#/lib/instance'
 
 function createAuth() {
   const db = getDb()
@@ -24,6 +25,23 @@ function createAuth() {
     database: drizzleAdapter(db, { provider: 'sqlite', schema }),
     advanced: {
       database: { generateId: () => newId() },
+      // Cloudflare sets this to the real client IP; rate limits key on it.
+      ipAddress: { ipAddressHeaders: ['cf-connecting-ip'] },
+    },
+    // Worker isolates don't share memory, so the default in-memory limiter barely limits
+    // anything. Keep counters in D1 and tighten the endpoints that guess passwords or send mail.
+    rateLimit: {
+      enabled: true,
+      storage: 'database',
+      window: 60,
+      max: 100,
+      customRules: {
+        '/sign-in/email': { window: 60, max: 5 },
+        '/sign-up/email': { window: 300, max: 3 },
+        '/sign-in/magic-link': { window: 60, max: 3 },
+        '/send-verification-email': { window: 300, max: 3 },
+        '/request-password-reset': { window: 300, max: 3 },
+      },
     },
     emailAndPassword: {
       enabled: true,
@@ -45,7 +63,7 @@ function createAuth() {
             heading: 'Verify your email',
             body: 'Click the button to confirm this address and open Clientflare.',
             cta: 'Verify email',
-            url,
+            url: confirmLinkUrl(appOrigin(), url),
           }),
         )
       },
@@ -54,8 +72,8 @@ function createAuth() {
       cookieCache: { enabled: true, maxAge: 5 * 60 },
     },
     hooks: {
-      // Invite-only signup (instance setting): password signup and magic links for
-      // unknown emails are refused unless a pending invitation exists for that email.
+      // Account creation policy (src/lib/signup-policy.ts): ADMIN_EMAIL bootstraps by magic
+      // link, then invite-only unless open signup is on. Known users sign in as normal.
       before: createAuthMiddleware(async (ctx) => {
         if (ctx.path !== '/sign-up/email' && ctx.path !== '/sign-in/magic-link') return
         const email = String(ctx.body?.email ?? '').trim().toLowerCase()
@@ -64,9 +82,8 @@ function createAuth() {
           const known = await db.query.user.findFirst({ where: (u, { eq }) => eq(u.email, email), columns: { id: true } })
           if (known) return
         }
-        if (!(await canSignUp(email))) {
-          throw new APIError('FORBIDDEN', { message: 'Signup is invite-only on this Clientflare. Ask a workspace admin for an invitation.' })
-        }
+        const decision = await signupCheck(email, ctx.path)
+        if (!decision.ok) throw new APIError('FORBIDDEN', { message: decision.message })
       }),
     },
     databaseHooks: {
@@ -94,7 +111,7 @@ function createAuth() {
               heading: 'Sign in to Clientflare',
               body: 'This link works once and expires in 15 minutes.',
               cta: 'Sign in',
-              url,
+              url: confirmLinkUrl(appOrigin(), url),
             }),
           )
         },
