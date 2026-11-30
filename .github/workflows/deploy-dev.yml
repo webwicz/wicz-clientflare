@@ -8,10 +8,10 @@ name: Deploy dev
 # Repo variables: DEV_CRM_HOSTNAME (required, e.g. crm-dev.example.com; put Cloudflare Access in front of it
 #   before the first run), DEV_EMAIL_FROM (optional; overrides the EMAIL_FROM in wrangler.jsonc env.dev).
 # BETTER_AUTH_SECRET is generated on the first deploy and kept.
+# Manual only: pcrm.wicz.cloud (deploy.yml) is the test bed for now, so this separate dev Worker is
+# optional. Without DEV_CRM_HOSTNAME the job is skipped instead of failing.
 on:
   workflow_dispatch:
-  push:
-    branches: [peekaboard-integration]
 permissions:
   contents: read
 concurrency:
@@ -19,6 +19,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   deploy:
+    if: vars.DEV_CRM_HOSTNAME != ''
     runs-on: ubuntu-latest
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
