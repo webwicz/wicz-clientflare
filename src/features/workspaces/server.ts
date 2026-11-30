@@ -8,6 +8,7 @@ import { getDb, schema } from '#/db'
 import { requireSession, requireWorkspace, requireRole } from '#/lib/session'
 import { ensureDefaultPipeline } from '#/features/deals/server'
 import { canCreateWorkspace, isInstanceAdmin } from '#/lib/instance'
+import { revokeWorkspaceAccess } from '#/lib/access'
 
 const CURRENCY = z.string().regex(/^[A-Z]{3}$/, 'Use a 3-letter ISO code')
 
@@ -168,10 +169,18 @@ export const removeMember = createServerFn({ method: 'POST' })
   .validator(z.object({ memberId: z.string() }))
   .handler(async ({ data }) => {
     const ctx = await requireRole('admin')
+    const db = getDb()
+    const target = await db.query.member.findFirst({
+      where: and(eq(schema.member.id, data.memberId), eq(schema.member.organizationId, ctx.workspaceId)),
+      columns: { userId: true },
+    })
     await getAuth().api.removeMember({
       headers: getRequestHeaders(),
       body: { memberIdOrEmail: data.memberId, organizationId: ctx.workspaceId },
     })
+    // Better Auth leaves the removed user's sessions pointing at this workspace and keeps
+    // their API tokens. requireWorkspace already refuses them; this cleans up as well.
+    if (target) await revokeWorkspaceAccess(db, ctx.workspaceId, target.userId)
     return { ok: true }
   })
 
