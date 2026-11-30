@@ -24,7 +24,7 @@ export const Route = createFileRoute('/signup')({
 
 function SignupPage() {
   const { redirect: rawRedirect } = Route.useSearch()
-  const { openSignup } = Route.useLoaderData()
+  const { openSignup, awaitingAdmin } = Route.useLoaderData()
   const target = safeRedirect(rawRedirect) ?? '/app'
   const navigate = useNavigate()
   const [name, setName] = useState('')
@@ -70,8 +70,10 @@ function SignupPage() {
       }
     >
       <form onSubmit={onSubmit} className="flex flex-col gap-4" noValidate>
-        {!openSignup && (
-          <Notice tone="warn">Signup is invite-only here. Use the email address your invitation was sent to.</Notice>
+        {awaitingAdmin ? (
+          <Notice tone="warn">This Clientflare isn't set up yet. The admin signs in first with an emailed link from the sign-in page.</Notice>
+        ) : (
+          !openSignup && <Notice tone="warn">Signup is invite-only here. Use the email address your invitation was sent to.</Notice>
         )}
         <Field label="Name" htmlFor="name" error={errors.name}>
           <Input id="name" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} aria-invalid={!!errors.name} autoFocus />

@@ -9,7 +9,7 @@ import { newId } from '#/lib/ids'
 import { linkMail, sendMail } from '#/lib/email'
 import { hashPassword, verifyPassword } from '#/lib/password'
 import { appOrigin } from '#/lib/origin'
-import { canCreateWorkspace, canSignUp, readInstanceSettings } from '#/lib/instance'
+import { canCreateWorkspace, readInstanceSettings, signupCheck } from '#/lib/instance'
 
 function createAuth() {
   const db = getDb()
@@ -54,8 +54,8 @@ function createAuth() {
       cookieCache: { enabled: true, maxAge: 5 * 60 },
     },
     hooks: {
-      // Invite-only signup (instance setting): password signup and magic links for
-      // unknown emails are refused unless a pending invitation exists for that email.
+      // Account creation policy (src/lib/signup-policy.ts): ADMIN_EMAIL bootstraps by magic
+      // link, then invite-only unless open signup is on. Known users sign in as normal.
       before: createAuthMiddleware(async (ctx) => {
         if (ctx.path !== '/sign-up/email' && ctx.path !== '/sign-in/magic-link') return
         const email = String(ctx.body?.email ?? '').trim().toLowerCase()
@@ -64,9 +64,8 @@ function createAuth() {
           const known = await db.query.user.findFirst({ where: (u, { eq }) => eq(u.email, email), columns: { id: true } })
           if (known) return
         }
-        if (!(await canSignUp(email))) {
-          throw new APIError('FORBIDDEN', { message: 'Signup is invite-only on this Clientflare. Ask a workspace admin for an invitation.' })
-        }
+        const decision = await signupCheck(email, ctx.path)
+        if (!decision.ok) throw new APIError('FORBIDDEN', { message: decision.message })
       }),
     },
     databaseHooks: {

@@ -13,7 +13,7 @@ const ROW_ID = 'default'
 /** Public: what the signup page needs to explain itself. */
 export const getSignupPolicy = createServerFn({ method: 'GET' }).handler(async () => {
   const [admin, settings] = await Promise.all([instanceAdminId(), readInstanceSettings()])
-  return { openSignup: !admin || settings.openSignup }
+  return { openSignup: !!admin && settings.openSignup, awaitingAdmin: !admin }
 })
 
 export const getInstanceSettings = createServerFn({ method: 'GET' }).handler(async () => {
