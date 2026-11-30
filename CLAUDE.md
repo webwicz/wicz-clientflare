@@ -55,6 +55,7 @@ Polymorphic records: tags, custom fields, activities and files key on `(recordTy
 - Emailed one-time links land on a confirm page (`src/lib/confirm-page.ts`) so mail scanners can't spend them.
 - Rate limits live in D1 (`rate_limit` table, hand-written in `src/db/schema/auth.ts`); portal links are throttled per contact.
 - Merge upstream by hand. There is no auto-update workflow.
+- Peekaboard access (`src/features/peekaboard`, `app_access` table): this CRM is the source of truth. Saves push to Peekaboard's `/api/integration/*`; the hourly cron pulls logins from a cursor in `sync_cursors`. Sync rules take db + client as parameters (`src/lib/peekaboard-sync.ts`) and are tested against a fake Peekaboard in `tests/peekaboard.test.ts`.
 
 ## Roadmap pointer
 

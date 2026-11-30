@@ -23,5 +23,27 @@
       "migrations_dir": "./drizzle"
     }
   ],
-  "r2_buckets": [{ "binding": "FILES", "bucket_name": "clientflare-files" }]
+  "r2_buckets": [{ "binding": "FILES", "bucket_name": "clientflare-files" }],
+  "env": {
+    // Dev deploys (.github/workflows/deploy-dev.yml): Worker "clientflare-dev" with its own D1 and R2,
+    // talking to Peekaboard's dev Worker over a service binding. Never touches production.
+    "dev": {
+      // The workflow inserts the route from the DEV_CRM_HOSTNAME repo variable.
+      "routes": [],
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "clientflare-dev",
+          // Filled in by the dev deploy workflow (it creates the database if it is missing).
+          "database_id": "00000000-0000-0000-0000-0000000000de",
+          "migrations_dir": "./drizzle"
+        }
+      ],
+      "r2_buckets": [{ "binding": "FILES", "bucket_name": "clientflare-files-dev" }],
+      "services": [{ "binding": "PEEKABOARD", "service": "critterboard-dev" }],
+      "vars": {
+        "EMAIL_FROM": "Clientflare dev <noreply@example.com>"
+      }
+    }
+  }
 }

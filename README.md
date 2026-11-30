@@ -36,6 +36,8 @@ A hardened fork of [sarequl/clientflare](https://github.com/sarequl/clientflare)
 - **Private by default.** `workers_dev` and `preview_urls` are off: serve it on a custom domain behind Cloudflare Access.
 - **No auto-update.** The weekly upstream merge workflow is gone. Merge upstream by hand after reviewing it.
 - **API tokens** expire (30/90/365 days) and default to read-only. Bearer tokens only work on `/api/mcp`.
+- **Peekaboard access.** This CRM decides who can sign in to Peekaboard. A contact's **Peekaboard** card sets status, plan and end date and pushes them over a service binding; the hourly cron (or Settings → Peekaboard → Sync logins now) pulls last-login times back. Settings → Peekaboard → **Create demo client** makes "Demo Teacher" (demo@peekaboard.app) at "Peekaboard Demo School" with a one-year trial. Needs `INTEGRATION_TOKEN` (same value as Peekaboard's) and the `PEEKABOARD` binding; `PEEKABOARD_API_URL` is a local-dev fallback.
+- **Dev environment.** Pushes to `peekaboard-integration` run **Deploy dev**: Worker `clientflare-dev` with its own D1 and R2, bound to Peekaboard's `critterboard-dev`. See the header of `.github/workflows/deploy-dev.yml` for the secrets and variables it needs.
 - **Deploys migrate first**, then ship code. The very first deploy uses `pnpm run deploy:first`, because wrangler creates D1 on deploy.
 
 
