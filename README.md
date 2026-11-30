@@ -27,6 +27,18 @@
   </picture>
 </p>
 
+## This fork (wicz-clientflare)
+
+A hardened fork of [sarequl/clientflare](https://github.com/sarequl/clientflare). Differences from upstream:
+
+- **Membership is checked on every request.** Removing someone from a workspace cuts off their sessions, files and API tokens at once (upstream they kept access).
+- **No first-signup takeover.** Set `ADMIN_EMAIL` (comma-separated) on the Worker. The admin signs in with an emailed link; nobody else can sign up until they have, and signup is invite-only by default.
+- **Private by default.** `workers_dev` and `preview_urls` are off: serve it on a custom domain behind Cloudflare Access.
+- **No auto-update.** The weekly upstream merge workflow is gone. Merge upstream by hand after reviewing it.
+- **API tokens** expire (30/90/365 days) and default to read-only. Bearer tokens only work on `/api/mcp`.
+- **Deploys migrate first**, then ship code. The very first deploy uses `pnpm run deploy:first`, because wrangler creates D1 on deploy.
+
+
 ## Why
 
 Freelancer tools charge \$20 to \$60 a month to join the same five steps: lead, deal, invoice, payment, bookkeeping. Clientflare does those steps in one app that deploys to your own Cloudflare account in a click, fits the Workers free tier for a solo user, and keeps your data in a D1 database you own. There is no hosted version and no account with us. Clone it, deploy it, it's yours.
