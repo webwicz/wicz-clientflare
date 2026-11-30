@@ -30,7 +30,9 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      # Checks first: a failing typecheck or test stops the deploy.
+      # Checks first: a failing build, typecheck or test stops the deploy.
+      # Build before typecheck: it generates src/routeTree.gen.ts, which tsc needs.
+      - run: pnpm build
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm run deploy   # vite build && wrangler deploy && d1 migrations apply DB --remote
