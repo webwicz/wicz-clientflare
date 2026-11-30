@@ -3,3 +3,9 @@ allowBuilds:
   lightningcss: true
   sharp: true
   workerd: true
+# Patched versions of transitive deps of @modelcontextprotocol/sdk (pnpm audit, 2026-11-30).
+overrides:
+  body-parser: ^2.4.0
+  fast-uri: ^3.1.9
+  hono: ^4.13.16
+  '@hono/node-server': ^2.1.6
