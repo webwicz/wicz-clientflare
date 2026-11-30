@@ -27,6 +27,8 @@ import { StageSettings } from '#/components/StageSettings'
 import { TabLink, Tabs } from '#/components/Tabs'
 import { parseTaxPercent } from '#/components/InvoiceStatusBadge'
 import { createApiToken, listApiTokens, revokeApiToken } from '#/features/api-tokens/server'
+import { getPeekaboardOverview } from '#/features/peekaboard/server'
+import { PeekaboardSettings } from '#/components/PeekaboardSettings'
 import { getInstanceSettings, updateInstanceSettings } from '#/features/instance/server'
 import { IconCheck } from '#/components/icons'
 import { IconCopy } from '#/components/icons-invoice'
@@ -36,7 +38,7 @@ import { INVOICE_TEMPLATES } from '#/components/invoice-templates'
 import { SAMPLE_INVOICE } from '#/components/invoice-templates/sample'
 import { HEX_COLOR, resolveAccent, type InvoiceTemplateId } from '#/lib/invoice-templates'
 
-const TABS = ['workspace', 'members', 'pipeline', 'invoicing', 'tags', 'fields', 'personal', 'api', 'instance'] as const
+const TABS = ['workspace', 'members', 'pipeline', 'invoicing', 'tags', 'fields', 'personal', 'api', 'peekaboard', 'instance'] as const
 type Tab = (typeof TABS)[number]
 
 const searchSchema = z.object({ tab: z.enum(TABS).optional().catch(undefined) })
@@ -45,7 +47,7 @@ export const Route = createFileRoute('/app/_ws/settings')({
   validateSearch: (search: Record<string, unknown>) => searchSchema.parse(search),
   loaderDeps: ({ search }) => ({ tab: search.tab ?? 'workspace' }),
   loader: async ({ deps }) => {
-    const [members, tags, fields, invoicing, apiTokens, instance] = await Promise.all([
+    const [members, tags, fields, invoicing, apiTokens, instance, peekaboard] = await Promise.all([
       deps.tab === 'members' ? listMembers() : null,
       deps.tab === 'tags' ? listTags() : null,
       deps.tab === 'fields'
@@ -54,8 +56,9 @@ export const Route = createFileRoute('/app/_ws/settings')({
       deps.tab === 'invoicing' ? getInvoiceSettings() : null,
       deps.tab === 'api' ? listApiTokens() : null,
       deps.tab === 'instance' ? getInstanceSettings().catch(() => null) : null,
+      deps.tab === 'peekaboard' ? getPeekaboardOverview() : null,
     ])
-    return { members, tags, fields, invoicing, apiTokens, instance }
+    return { members, tags, fields, invoicing, apiTokens, instance, peekaboard }
   },
   head: () => ({ meta: [{ title: 'Settings · Clientflare' }] }),
   component: SettingsPage,
@@ -70,12 +73,13 @@ const TAB_LABELS: Record<Tab, string> = {
   fields: 'Custom fields',
   personal: 'Personal',
   api: 'API & MCP',
+  peekaboard: 'Peekaboard',
   instance: 'Instance',
 }
 
 function SettingsPage() {
   const { tab = 'workspace' } = Route.useSearch()
-  const { members, tags, fields, invoicing, apiTokens, instance } = Route.useLoaderData()
+  const { members, tags, fields, invoicing, apiTokens, instance, peekaboard } = Route.useLoaderData()
   const app = useApp()
   const tabs = TABS.filter((t) => t !== 'instance' || app.isInstanceAdmin)
 
@@ -98,6 +102,7 @@ function SettingsPage() {
       {tab === 'fields' && fields && <FieldSettings fields={fields} />}
       {tab === 'personal' && <PersonalTab />}
       {tab === 'api' && apiTokens && <ApiTab tokens={apiTokens} />}
+      {tab === 'peekaboard' && peekaboard && <PeekaboardSettings overview={peekaboard} />}
       {tab === 'instance' && instance && <InstanceTab settings={instance} />}
     </div>
   )
