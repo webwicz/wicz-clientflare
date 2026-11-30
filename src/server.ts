@@ -2,6 +2,9 @@ import handler from '@tanstack/react-start/server-entry'
 import { env } from 'cloudflare:workers'
 import { runTaskReminders } from '#/features/tasks/server'
 import { originStore } from '#/lib/origin'
+import { getDb } from '#/db'
+import { peekaboardFromEnv } from '#/features/peekaboard/server'
+import { pullLogins } from '#/lib/peekaboard-sync'
 
 /**
  * Baseline headers on every response. Routes that set their own (file downloads set a
@@ -35,5 +38,14 @@ export default {
     ctx.waitUntil(
       runTaskReminders(env.APP_URL || null).then((r) => console.log(`task reminders: sent ${r.sent}`)),
     )
+    // Last-login stamps from Peekaboard into app_access.
+    const peekaboard = peekaboardFromEnv()
+    if (peekaboard) {
+      ctx.waitUntil(
+        pullLogins(getDb(), peekaboard)
+          .then((r) => console.log(`peekaboard logins: ${r.updated} updated of ${r.seen}`))
+          .catch((e: unknown) => console.error('peekaboard login sync failed', e)),
+      )
+    }
   },
 } satisfies ExportedHandler<Env>
