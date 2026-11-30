@@ -3,7 +3,7 @@ import { organization, user } from './auth'
 
 /**
  * Personal API tokens for the MCP endpoint. Each token acts as its owner inside
- * one workspace. Only a SHA-256 of the token is stored.
+ * one workspace, only while its owner is still a member. Only a SHA-256 of the token is stored.
  */
 export const apiTokens = sqliteTable(
   'api_tokens',
@@ -19,6 +19,10 @@ export const apiTokens = sqliteTable(
     tokenHash: text('token_hash').notNull().unique(),
     /** First characters of the token, so the list is recognisable. */
     tokenPrefix: text('token_prefix').notNull(),
+    /** 'read' tokens only get read-only MCP tools. */
+    scope: text('scope', { enum: ['read', 'write'] }).notNull().default('write'),
+    /** Null = never expires. */
+    expiresAt: integer('expires_at', { mode: 'timestamp_ms' }),
     lastUsedAt: integer('last_used_at', { mode: 'timestamp_ms' }),
     createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
   },

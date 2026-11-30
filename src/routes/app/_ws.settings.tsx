@@ -698,6 +698,8 @@ function ApiTab({ tokens }: { tokens: ApiTokenRow[] }) {
   const router = useRouter()
   const [origin, setOrigin] = useState('')
   const [name, setName] = useState('')
+  const [scope, setScope] = useState<'read' | 'write'>('read')
+  const [expiresInDays, setExpiresInDays] = useState<30 | 90 | 365>(90)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [created, setCreated] = useState<{ id: string; name: string; token: string } | null>(null)
@@ -717,7 +719,7 @@ function ApiTab({ tokens }: { tokens: ApiTokenRow[] }) {
     }
     setPending(true)
     try {
-      const res = await createApiToken({ data: { name: trimmed } })
+      const res = await createApiToken({ data: { name: trimmed, scope, expiresInDays } })
       setCreated({ id: res.id, name: trimmed, token: res.token })
       setName('')
       await router.invalidate()
@@ -767,7 +769,7 @@ function ApiTab({ tokens }: { tokens: ApiTokenRow[] }) {
         <div className="flex flex-col gap-2 p-4 text-sm text-fg-muted">
           <p>
             Each token is tied to you and to <span className="font-medium text-fg">{app.workspace.name}</span>. It can do what you can do here, nothing more.
-            Revoking a token cuts access immediately.
+            Revoking a token cuts access immediately, and so does leaving the workspace. Tokens expire; read-only tokens can only look things up.
           </p>
           <p>
             <span className="font-medium text-fg">What it can do:</span> search, contacts, companies, deals, tasks, timeline notes, draft invoices and a finance
@@ -789,6 +791,19 @@ function ApiTab({ tokens }: { tokens: ApiTokenRow[] }) {
               maxLength={60}
               aria-invalid={!!error}
             />
+          </Field>
+          <Field label="Access" htmlFor="api-token-scope">
+            <Select id="api-token-scope" value={scope} onChange={(e) => setScope(e.target.value as 'read' | 'write')}>
+              <option value="read">Read only</option>
+              <option value="write">Read and write</option>
+            </Select>
+          </Field>
+          <Field label="Expires" htmlFor="api-token-expiry">
+            <Select id="api-token-expiry" value={expiresInDays} onChange={(e) => setExpiresInDays(Number(e.target.value) as 30 | 90 | 365)}>
+              <option value={30}>30 days</option>
+              <option value={90}>90 days</option>
+              <option value={365}>1 year</option>
+            </Select>
           </Field>
           <Button type="submit" variant="primary" pending={pending} className={error ? 'sm:mb-[26px]' : ''}>
             Create token
@@ -835,7 +850,9 @@ function ApiTab({ tokens }: { tokens: ApiTokenRow[] }) {
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium">{t.name}</p>
                   <p className="text-[13px] text-fg-muted">
-                    <span className="font-mono">{t.tokenPrefix}…</span> · created {formatDayAt(t.createdAt, app.workspace.timezone)} ·{' '}
+                    <span className="font-mono">{t.tokenPrefix}…</span> · {t.scope === 'read' ? 'read only' : 'read and write'} · created{' '}
+                    {formatDayAt(t.createdAt, app.workspace.timezone)} ·{' '}
+                    {t.expiresAt ? `${t.expiresAt.getTime() < Date.now() ? 'expired' : 'expires'} ${formatDayAt(t.expiresAt, app.workspace.timezone)}` : 'never expires'} ·{' '}
                     {t.lastUsedAt ? `last used ${formatDayAt(t.lastUsedAt, app.workspace.timezone)}` : 'never used'}
                   </p>
                 </div>
