@@ -1,0 +1,21 @@
+# PR checks for this copy. Upstream's ci.yml only runs in sarequl/clientflare,
+# and is left untouched so weekly upstream merges don't conflict.
+name: pr-checks
+on:
+  pull_request:
+    branches: [main]
+jobs:
+  check:
+    if: github.repository == 'webwicz/wicz-clientflare'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm typecheck
+      - run: pnpm test
